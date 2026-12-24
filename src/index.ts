@@ -25,6 +25,7 @@ export type {
   EventStatus,
   IdempotencyDecision,
   IdempotencyOutcome,
+  PayloadBytes,
   StoreSnapshot,
 } from "./store.js";
 

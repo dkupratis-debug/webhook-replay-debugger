@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { stdin } from "node:process";
+import { fileURLToPath } from "node:url";
 import { formatScenarioText, parseScenarioName, runScenario, SCENARIO_NAMES } from "./scenarios.js";
 import { DEFAULT_HOST, DEFAULT_PORT, startServer } from "./server.js";
 import { DEFAULT_TOLERANCE_SECONDS, signWebhook, verifyWebhook } from "./signature.js";
@@ -273,10 +274,19 @@ function defaultIo(): CliIo {
   };
 }
 
-const isDirectRun =
-  process.argv[1] !== undefined && /(?:^|[/\\])cli\.js$/.test(process.argv[1]);
+function isDirectCliRun(): boolean {
+  const entry = process.argv[1];
+  if (entry === undefined) {
+    return false;
+  }
+  try {
+    return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
 
-if (isDirectRun) {
+if (isDirectCliRun()) {
   const code = await runCli(process.argv.slice(2));
   process.exitCode = code;
 }

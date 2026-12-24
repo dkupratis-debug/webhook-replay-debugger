@@ -152,4 +152,84 @@ describe("server", () => {
       assert.equal(record?.status, "delivered");
     });
   });
+
+  it("rejects invalid X-Debug-Force-Status before recording so a corrected retry is accepted", async () => {
+    await withServer(async (base) => {
+      const payload = JSON.stringify({
+        event_id: "evt_demo_http_force_invalid",
+        fictional: true,
+      });
+      const header = signWebhook({ secret: SECRET, payload });
+
+      const invalid = await fetch(`${base}/webhook`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Webhook-Signature": header,
+          "Idempotency-Key": "evt_demo_http_force_invalid",
+          "X-Debug-Force-Status": "nope",
+        },
+        body: payload,
+      });
+      assert.equal(invalid.status, 400);
+      const invalidBody = (await invalid.json()) as { error: string };
+      assert.equal(invalidBody.error, "invalid_force_status");
+
+      const eventsAfterReject = await fetch(`${base}/api/events`);
+      const rejectedList = (await eventsAfterReject.json()) as {
+        events: Array<{ eventId: string }>;
+      };
+      assert.equal(
+        rejectedList.events.some((event) => event.eventId === "evt_demo_http_force_invalid"),
+        false,
+      );
+
+      const retry = await fetch(`${base}/webhook`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-Webhook-Signature": header,
+          "Idempotency-Key": "evt_demo_http_force_invalid",
+        },
+        body: payload,
+      });
+      assert.equal(retry.status, 200);
+      const retryBody = (await retry.json()) as { outcome: string };
+      assert.equal(retryBody.outcome, "accepted");
+    });
+  });
+
+  it("conflicts distinct invalid-UTF-8 payloads that share an Idempotency-Key", async () => {
+    await withServer(async (base) => {
+      const firstPayload = Buffer.from([0x80]);
+      const secondPayload = Buffer.from([0x81]);
+      const firstHeader = signWebhook({ secret: SECRET, payload: firstPayload });
+      const secondHeader = signWebhook({ secret: SECRET, payload: secondPayload });
+
+      const first = await fetch(`${base}/webhook`, {
+        method: "POST",
+        headers: {
+          "X-Webhook-Signature": firstHeader,
+          "Idempotency-Key": "evt_demo_http_binary_conflict",
+        },
+        body: firstPayload,
+      });
+      assert.equal(first.status, 200);
+      const firstBody = (await first.json()) as { outcome: string };
+      assert.equal(firstBody.outcome, "accepted");
+
+      const conflict = await fetch(`${base}/webhook`, {
+        method: "POST",
+        headers: {
+          "X-Webhook-Signature": secondHeader,
+          "Idempotency-Key": "evt_demo_http_binary_conflict",
+        },
+        body: secondPayload,
+      });
+      assert.equal(conflict.status, 409);
+      const conflictBody = (await conflict.json()) as { outcome: string; error: string };
+      assert.equal(conflictBody.outcome, "conflict");
+      assert.equal(conflictBody.error, "payload_conflict");
+    });
+  });
 });

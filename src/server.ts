@@ -273,7 +273,14 @@ export function createDebuggerServer(options: ServerOptions = {}): {
         return;
       }
 
-      const decision = store.recordIncoming(eventId, payload);
+      const forceStatusHeader = headerValue(req, "x-debug-force-status");
+      const forced = parseForcedStatuses(forceStatusHeader);
+      if (forceStatusHeader !== undefined && forced === null) {
+        sendJson(res, 400, { error: "invalid_force_status" });
+        return;
+      }
+
+      const decision = store.recordIncoming(eventId, rawBody);
       if (decision.outcome === "duplicate") {
         sendJson(res, 200, {
           outcome: "duplicate",
@@ -291,11 +298,6 @@ export function createDebuggerServer(options: ServerOptions = {}): {
         return;
       }
 
-      const forced = parseForcedStatuses(headerValue(req, "x-debug-force-status"));
-      if (headerValue(req, "x-debug-force-status") !== undefined && forced === null) {
-        sendJson(res, 400, { error: "invalid_force_status" });
-        return;
-      }
       const processed = processAcceptedEvent(store, eventId, forced ?? [200], policy);
       sendJson(res, processed.httpStatus, processed);
       return;
