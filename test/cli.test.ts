@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -130,5 +132,21 @@ describe("cli", () => {
 
     const usage = spawnSync(process.execPath, [cli, "nope"], { encoding: "utf8" });
     assert.equal(usage.status, 2);
+  });
+
+  it("runs --help through a webhook-replay-debugger bin symlink", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const cli = join(here, "..", "..", "dist", "cli.js");
+    const dir = mkdtempSync(join(tmpdir(), "wh-cli-bin-"));
+    const bin = join(dir, "webhook-replay-debugger");
+    try {
+      symlinkSync(cli, bin);
+      const result = spawnSync(process.execPath, [bin, "--help"], { encoding: "utf8" });
+      assert.equal(result.status, 0);
+      assert.match(result.stdout, /Usage:/);
+      assert.match(result.stdout, /webhook-replay-debugger sign/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

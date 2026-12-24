@@ -57,9 +57,19 @@ export interface StoreSnapshot {
   dlq: DlqEntry[];
 }
 
-export function fingerprintPayload(payload: string | Buffer): string {
-  const body = Buffer.isBuffer(payload) ? payload : Buffer.from(payload, "utf8");
-  return createHash("sha256").update(body).digest("hex");
+export type PayloadBytes = string | Buffer | Uint8Array;
+
+function payloadToRawBytes(payload: PayloadBytes): Buffer | Uint8Array {
+  return typeof payload === "string" ? Buffer.from(payload, "utf8") : payload;
+}
+
+function payloadToStoredString(payload: PayloadBytes): string {
+  return typeof payload === "string" ? payload : Buffer.from(payload).toString("utf8");
+}
+
+export function fingerprintPayload(payload: PayloadBytes): string {
+  const rawBytes = payloadToRawBytes(payload);
+  return createHash("sha256").update(rawBytes).digest("hex");
 }
 
 function cloneEvent(record: EventRecord): EventRecord {
@@ -79,7 +89,7 @@ export class EventStore {
 
   recordIncoming(
     eventId: string,
-    payload: string,
+    payload: PayloadBytes,
     nowMs: number = Date.now(),
   ): IdempotencyDecision {
     if (eventId.trim().length === 0) {
@@ -92,7 +102,7 @@ export class EventStore {
     if (existing === undefined) {
       const record: EventRecord = {
         eventId,
-        payload,
+        payload: payloadToStoredString(payload),
         payloadHash,
         status: "accepted",
         firstSeenAtMs: nowMs,

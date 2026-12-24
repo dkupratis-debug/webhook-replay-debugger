@@ -62,4 +62,32 @@ describe("store", () => {
     assert.equal(restored.getEvent("evt_snap")?.payload, '{"ok":true}');
     assert.equal(restored.exportSnapshot(2002).version, 1);
   });
+
+  it("fingerprints distinct invalid-UTF-8 buffers as a conflict under the same key", () => {
+    const store = new EventStore();
+    const first = Buffer.from([0x80]);
+    const second = Buffer.from([0x81]);
+    assert.equal(first.toString("utf8"), second.toString("utf8"));
+    assert.notEqual(fingerprintPayload(first), fingerprintPayload(second));
+
+    const accepted = store.recordIncoming("evt_bin", first, 1000);
+    assert.equal(accepted.outcome, "accepted");
+    assert.equal(accepted.record.payloadHash, fingerprintPayload(first));
+
+    const conflict = store.recordIncoming("evt_bin", second, 1001);
+    assert.equal(conflict.outcome, "conflict");
+    assert.equal(store.getEvent("evt_bin")?.payloadHash, fingerprintPayload(first));
+
+    const duplicate = store.recordIncoming("evt_bin", Buffer.from([0x80]), 1002);
+    assert.equal(duplicate.outcome, "duplicate");
+  });
+
+  it("fingerprints Uint8Array payloads from the raw bytes", () => {
+    const store = new EventStore();
+    const first = Uint8Array.from([0x80]);
+    const second = Uint8Array.from([0x81]);
+    assert.notEqual(fingerprintPayload(first), fingerprintPayload(second));
+    assert.equal(store.recordIncoming("evt_u8", first, 1000).outcome, "accepted");
+    assert.equal(store.recordIncoming("evt_u8", second, 1001).outcome, "conflict");
+  });
 });
