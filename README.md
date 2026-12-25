@@ -4,6 +4,12 @@ A defensive, local-first toolkit for inspecting **webhook HMAC signatures**, **r
 
 This repository is a portfolio project for software engineering, support engineering, and QA automation. Demo payloads and events are fictional. There is no hosted demo.
 
+## Demo
+
+![Looping demo of the local webhook-replay-debugger CLI and 127.0.0.1 workbench: signing and verifying a fictional webhook, accepting a first delivery (200 accepted), replaying a duplicate (200 duplicate), rejecting a conflicting payload (409 conflict), exhausting 503 retries into the dead-letter queue, inspecting and replaying the DLQ entry, and running the flaky-503-recovery CLI scenario.](assets/demo.gif)
+
+Recorded from the local `127.0.0.1` server and CLI using fictional demo payloads and secrets. For reduced-motion viewing, use the static poster: [assets/demo-poster.png](assets/demo-poster.png).
+
 ## Features
 
 - Stripe-style `X-Webhook-Signature` headers: `t=<unix_seconds>,v1=<hex_hmac_sha256>` over `${timestamp}.${rawBody}`
